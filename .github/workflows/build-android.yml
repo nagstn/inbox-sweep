@@ -1,0 +1,76 @@
+name: Build Android App Bundle & Backend Tests
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Hosted HTTPS backend URL (e.g. https://inboxsweep-api.onrender.com)'
+        required: false
+        default: ''
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install & Test Backend
+        working-directory: backend
+        run: |
+          npm ci
+          npm test
+
+  build-android:
+    needs: backend-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.3'
+          channel: 'stable'
+      - name: Get Flutter dependencies
+        working-directory: mobile
+        run: flutter pub get
+      - name: Analyze Flutter code
+        working-directory: mobile
+        run: flutter analyze
+      - name: Decode Android Keystore (if configured in GitHub Secrets)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        working-directory: mobile/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/inboxsweep-release.jks
+          cat <<EOF > key.properties
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=inboxsweep-release.jks
+          EOF
+      - name: Build Android App Bundle (.aab)
+        working-directory: mobile
+        env:
+          API_BASE_URL: ${{ github.event.inputs.api_base_url || secrets.API_BASE_URL }}
+        run: |
+          if [ -n "$API_BASE_URL" ]; then
+            flutter build appbundle --release --dart-define=API_BASE_URL="$API_BASE_URL"
+          else
+            flutter build appbundle --release
+          fi
+      - name: Upload AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: inboxsweep-release-aab
+          path: mobile/build/app/outputs/bundle/release/app-release.aab

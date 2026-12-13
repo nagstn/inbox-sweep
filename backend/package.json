@@ -1,0 +1,19 @@
+{
+  "name": "inbox-sweep-backend",
+  "version": "1.0.0",
+  "description": "Lightweight IMAP & email cleaning backend for InboxSweep mobile app",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node --use-system-ca src/server.js",
+    "dev": "node --use-system-ca --watch src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "imapflow": "^1.0.171",
+    "mailparser": "^3.7.2"
+  }
+}
